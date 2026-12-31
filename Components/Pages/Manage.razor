@@ -1,0 +1,58 @@
+@page "/manage"
+@rendermode InteractiveServer
+@inject ParkingService Parking
+
+<h2>在場管理</h2>
+<div class="card">
+    <table>
+        <tr><th>車牌</th><th>進場</th><th>已停</th><th>預估費用</th><th>修正車牌</th><th>手動放行</th></tr>
+        @foreach (var r in _inYard)
+        {
+            <tr>
+                <td>@r.Plate @(r.IsManual ? "（人工）" : "")</td>
+                <td>@r.EntryTime.ToString("MM/dd HH:mm")</td>
+                <td>@($"{r.Duration.TotalHours:F1} 小時")</td>
+                <td>@FeeCalculator.Calculate(r.EntryTime, DateTime.Now, _settings) 元</td>
+                <td>
+                    <input @bind="_edits[r.Id]" placeholder="正確車牌" style="width:110px" />
+                    <button class="gray" @onclick="() => Correct(r.Id)">修正</button>
+                </td>
+                <td><button @onclick="() => Release(r)">放行出場</button></td>
+            </tr>
+        }
+    </table>
+    @if (_msg is not null) { <p class="msg">@_msg</p> }
+</div>
+
+@code {
+    private List<ParkingRecord> _inYard = [];
+    private ParkingSettings _settings = new();
+    private Dictionary<int, string> _edits = new();
+    private string? _msg;
+
+    protected override async Task OnInitializedAsync() => await Reload();
+
+    private async Task Reload()
+    {
+        _settings = await Parking.GetSettingsAsync();
+        _inYard = await Parking.InYardAsync();
+        _edits = _inYard.ToDictionary(r => r.Id, _ => "");
+    }
+
+    private async Task Correct(int id)
+    {
+        var plate = PlateFormat.TryCorrect(_edits[id]);
+        if (plate is null) { _msg = "車牌格式不正確，未修正。"; return; }
+        await Parking.CorrectPlateAsync(id, plate);
+        _msg = $"已修正為 {plate}。";
+        await Reload();
+    }
+
+    private async Task Release(ParkingRecord r)
+    {
+        var fee = FeeCalculator.Calculate(r.EntryTime, DateTime.Now, _settings);
+        await Parking.ManualExitAsync(r.Id, fee);
+        _msg = $"{r.Plate} 已放行出場，費用 {fee} 元。";
+        await Reload();
+    }
+}

@@ -1,0 +1,8 @@
+bin/
+obj/
+.vs/
+*.user
+parking.db
+parking.db-shm
+parking.db-wal
+snapshots/

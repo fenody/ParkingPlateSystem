@@ -1,0 +1,39 @@
+@page "/settings"
+@rendermode InteractiveServer
+@inject ParkingService Parking
+
+<h2>費率與模式設定</h2>
+<div class="card">
+    <label>每小時費率（元）</label>
+    <input type="number" @bind="_s.HourlyRate" />
+    <label>免費分鐘</label>
+    <input type="number" @bind="_s.FreeMinutes" />
+    <label>每日上限（元，0 = 不限）</label>
+    <input type="number" @bind="_s.DailyCap" />
+    <label>未滿一小時計算方式</label>
+    <select @bind="_s.Rounding">
+        <option value="@RoundingMode.CeilHour">未滿一小時以一小時計</option>
+        <option value="@RoundingMode.HalfHour">以半小時為單位</option>
+        <option value="@RoundingMode.PerMinute">按分鐘比例</option>
+    </select>
+    <label>閘口模式</label>
+    <select @bind="_s.Mode">
+        <option value="@GateMode.Auto">自動（不在場→進場，在場→出場）</option>
+        <option value="@GateMode.EntryOnly">只進場</option>
+        <option value="@GateMode.ExitOnly">只出場</option>
+    </select>
+    <p><button @onclick="Save">儲存設定</button></p>
+    @if (_msg is not null) { <p class="msg">@_msg</p> }
+    <p>攝影機索引在 appsettings.json 的 Parking:CameraIndex 修改，改後重啟程式。</p>
+</div>
+
+@code {
+    private ParkingSettings _s = new();
+    private string? _msg;
+    protected override async Task OnInitializedAsync() => _s = await Parking.GetSettingsAsync();
+    private async Task Save()
+    {
+        await Parking.SaveSettingsAsync(_s);
+        _msg = "已儲存。";
+    }
+}

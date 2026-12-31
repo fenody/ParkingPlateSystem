@@ -1,0 +1,139 @@
+@page "/"
+@rendermode InteractiveServer
+@inject CameraService Cam
+@inject ParkingService Parking
+@implements IDisposable
+
+<h2>即時辨識</h2>
+<div class="card">
+    <p>@Cam.Status</p>
+    <div class="cam-wrap">
+        <img class="cam" src="/camera/stream" alt="攝影機畫面" />
+        <canvas id="camOverlay" class="cam-overlay"></canvas>
+    </div>
+    <script>
+// MJPEG 畫面上疊 Canvas 偵測框：輪詢 /camera/box.json 取座標繪製
+(function () {
+  function start() {
+    const canvas = document.getElementById('camOverlay');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    async function draw() {
+      try {
+        const r = await fetch('/camera/box.json', { cache: 'no-store' });
+        const b = await r.json();
+        const w = canvas.clientWidth, h = canvas.clientHeight;
+        if (canvas.width !== w) canvas.width = w;
+        if (canvas.height !== h) canvas.height = h;
+        ctx.clearRect(0, 0, w, h);
+        if (b && b.w && b.frameW) {
+          const sx = w / b.frameW, sy = h / b.frameH;
+          ctx.strokeStyle = '#22c55e'; ctx.lineWidth = 3;
+          ctx.strokeRect(b.x * sx, b.y * sy, b.w * sx, b.h * sy);
+          if (b.plate) {
+            ctx.font = 'bold 20px sans-serif';
+            const tw = ctx.measureText(b.plate).width;
+            ctx.fillStyle = '#22c55e';
+            ctx.fillRect(b.x * sx, Math.max(0, b.y * sy - 26), tw + 10, 26);
+            ctx.fillStyle = '#000';
+            ctx.fillText(b.plate, b.x * sx + 5, Math.max(20, b.y * sy - 6));
+          }
+        }
+      } catch (e) { /* 串流未就緒時忽略 */ }
+      setTimeout(draw, 200);
+    }
+    draw();
+  }
+  if (document.readyState === 'loading')
+    document.addEventListener('DOMContentLoaded', start);
+  else start();
+})();
+</script>
+    <div class="cam-stats">
+        <div class="stat">
+            <div class="stat-value">@(Cam.CameraOk && Cam.FrameWidth > 0 ? $"{Cam.FrameWidth} × {Cam.FrameHeight}" : "--")</div>
+            <div class="stat-label">解析度</div>
+        </div>
+        <div class="stat">
+            <div class="stat-value">@(Cam.CameraOk ? $"{Cam.Fps:F0} fps" : "--")</div>
+            <div class="stat-label">影格率</div>
+        </div>
+        <div class="stat">
+            <div class="stat-value">@(Cam.CameraOk && Cam.BrightnessPercent is not null ? $"{Cam.BrightnessPercent:F0}%" : "--")</div>
+            <div class="stat-label">亮度</div>
+        </div>
+    </div>
+    @if (Cam.LastDiag is not null)
+    {
+        <p class="msg">最近辨識：@(Cam.LastSeenPlate ?? "—")（偵測信心 @(Cam.LastSeenConfidence is null
+            ? "--" : Cam.LastSeenConfidence.Value.ToString("F2"))｜OCR 信心 @(Cam.LastSeenOcrConfidence is null
+            ? "--" : Cam.LastSeenOcrConfidence.Value.ToString("F0") + "%")）— @Cam.LastDiag（@Cam.LastDiagAt?.ToString("HH:mm:ss")）</p>
+    }
+    @if (Cam.LastMessage is not null)
+    {
+        <p class="msg">@Cam.LastMessage（@Cam.LastEventAt?.ToString("HH:mm:ss")）</p>
+    }
+</div>
+
+<div class="card">
+    <h3>手動進出場（辨識失敗時）</h3>
+    <input @bind="_manualPlate" placeholder="車牌，例 ABC-1234" />
+    <button @onclick="ManualProcess">送出（依模式自動判斷進/出）</button>
+    @if (_manualMsg is not null) { <p class="msg">@_manualMsg</p> }
+</div>
+
+<div class="card">
+    <h3>目前在場（@_inYard.Count 台）</h3>
+    <table>
+        <tr><th>車牌</th><th>進場時間</th><th>已停</th><th>截圖</th></tr>
+        @foreach (var r in _inYard)
+        {
+            <tr>
+                <td>@r.Plate</td><td>@r.EntryTime.ToString("MM/dd HH:mm")</td>
+                <td>@($"{r.Duration.TotalHours:F1} 小時")</td>
+                <td>@if (r.EntryImage is not null) { <img class="thumb" src="@($"/snapshots/{r.EntryImage}")" /> }</td>
+            </tr>
+        }
+    </table>
+</div>
+
+@code {
+    private long _tick;
+    private Timer? _timer;
+    private List<ParkingRecord> _inYard = [];
+    private string _manualPlate = "";
+    private string? _manualMsg;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _inYard = await Parking.InYardAsync();
+        Cam.Changed += OnChanged;
+        _timer = new Timer(async _ =>
+        {
+            _tick = DateTimeOffset.Now.ToUnixTimeMilliseconds();
+            await InvokeAsync(StateHasChanged);
+        }, null, 0, 400);
+    }
+
+    private async void OnChanged()
+    {
+        _inYard = await Parking.InYardAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task ManualProcess()
+    {
+        var plate = PlateFormat.TryCorrect(_manualPlate) ?? PlateFormat.Normalize(_manualPlate);
+        if (plate.Length < 5) { _manualMsg = "車牌格式不正確。"; return; }
+        var result = await Parking.ProcessPlateAsync(plate, null, manual: true);
+        _manualMsg = result.Message;
+        _manualPlate = "";
+        _inYard = await Parking.InYardAsync();
+    }
+
+    public void Dispose()
+    {
+        Cam.Changed -= OnChanged;
+        _timer?.Dispose();
+    }
+}

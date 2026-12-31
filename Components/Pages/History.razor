@@ -1,0 +1,39 @@
+@page "/history"
+@rendermode InteractiveServer
+@inject ParkingService Parking
+
+<h2>歷史紀錄</h2>
+<div class="card">
+    <input @bind="_plate" placeholder="車牌關鍵字" />
+    <input type="date" @bind="_from" />
+    <input type="date" @bind="_to" />
+    <button @onclick="Search">查詢</button>
+    <p>共 @_rows.Count 筆，總收入 @_rows.Sum(r => r.Fee ?? 0) 元</p>
+    <table>
+        <tr><th>車牌</th><th>進場</th><th>出場</th><th>時數</th><th>費用</th><th>截圖</th><th>備註</th></tr>
+        @foreach (var r in _rows)
+        {
+            <tr>
+                <td>@r.Plate</td>
+                <td>@r.EntryTime.ToString("MM/dd HH:mm")</td>
+                <td>@(r.ExitTime?.ToString("MM/dd HH:mm") ?? "在場中")</td>
+                <td>@($"{r.Duration.TotalHours:F1}")</td>
+                <td>@(r.Fee?.ToString("0") ?? "-")</td>
+                <td>
+                    @if (r.EntryImage is not null) { <img class="thumb" src="@($"/snapshots/{r.EntryImage}")" /> }
+                    @if (r.ExitImage is not null) { <img class="thumb" src="@($"/snapshots/{r.ExitImage}")" /> }
+                </td>
+                <td>@r.Note</td>
+            </tr>
+        }
+    </table>
+</div>
+
+@code {
+    private string _plate = "";
+    private DateTime? _from, _to;
+    private List<ParkingRecord> _rows = [];
+
+    protected override async Task OnInitializedAsync() => await Search();
+    private async Task Search() => _rows = await Parking.HistoryAsync(_plate, _from, _to);
+}
