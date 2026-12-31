@@ -1,6 +1,6 @@
 # 停車場車牌辨識系統 ParkingPlateSystem
 
-以 Blazor Server（.NET 11）結合 USB 攝影機的停車場車牌辨識系統，自動記錄車輛進出場並計時計費。
+以 Blazor Server（.NET 11 + EF + SQLite）結合 USB 攝影機的停車場車牌辨識系統，自動記錄車輛進出場並計時計費。
 
 ![即時辨識畫面](docs/screenshot.png)
 
@@ -21,6 +21,15 @@
 - USB 攝影機
 - Windows（攝影機以 DirectShow 擷取）
 
+## NuGet 套件
+- Microsoft.AspNetCore.Internal.Assets 11.0.1
+- Microsoft.EntityFrameworkCore.Sqlite 11.0.1
+- Microsoft.ML.OnnxRuntime 1.32.0
+- OpenCvSharp4 4.14.0.20261127
+- OpenCvSharp4.runtime.win 4.14.0.20261127
+- Tesseract 5.2.0
+- 以上套件若要使用，請記得更新至最新版本，以確保安全性與穩定性
+
 ## 執行
 
 ```
@@ -35,4 +44,11 @@ dotnet run
 
 ## 授權
 
-車牌偵測模型 tinylens/license-plate-detector-base（D-FINE small int8 ONNX），Apache-2.0 授權，訓練資料 Open Images V7（CC BY）。使用或散布時請保留模型授權檔。
+- 車牌偵測模型 tinylens/license-plate-detector-base（D-FINE small int8 ONNX），Apache-2.0 授權
+- 訓練資料 Open Images V7（CC BY）
+- 使用或散布時請保留模型授權檔
+
+## 建置心得
+
+- 車牌偵測模型是用 tinylens 的開源模型，所以辨識率不會太高，對於車牌的角度、光線、模糊、遮蔽都很敏感
+- 建議使用者自行購買商用模型(高辨識率)或自行建置訓練模型
